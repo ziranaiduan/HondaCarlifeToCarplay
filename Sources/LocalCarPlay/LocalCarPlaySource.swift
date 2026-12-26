@@ -11,6 +11,9 @@ final class LocalCarPlaySource: ObservableObject {
     @Published private(set) var status = "先在桌边测试本机 CarPlay，不需要连接汽车。"
     @Published private(set) var frames = 0
     @Published private(set) var failure: String?
+    /// Set when the bundled MFi identity files are absent, so the home screen can explain
+    /// the problem and the next step before the user ever taps start.
+    @Published private(set) var identityProblem: String?
     let surface = H264Surface()
     let bridge = CarPlayVideoBridge()
     let audioBridge = CarLifeUSBAudioBridge()
@@ -45,6 +48,7 @@ final class LocalCarPlaySource: ObservableObject {
     var onRouteChanged: ((IAP2RouteState) -> Void)?
 
     init() {
+        identityProblem = AccessoryIdentityStore.bundledIdentityProblem()
         keepAlive.onLog = { [weak self] line in
             DispatchQueue.main.async { [weak self] in self?.onLog?(line) }
         }
@@ -58,6 +62,13 @@ final class LocalCarPlaySource: ObservableObject {
     }
     func start(ssid: String, password: String, channel: UInt8, backgroundEnabled: Bool = true) {
         guard !isActive else { return }
+        // Preflight: without the identity files the accessory handshake can never succeed.
+        // Fail here with the reason on screen instead of silently into the diagnostics log.
+        identityProblem = AccessoryIdentityStore.bundledIdentityProblem()
+        if let identityProblem {
+            fail(identityProblem)
+            return
+        }
         lastStart = (ssid, password, channel, backgroundEnabled)
         // A user start begins a new budget; only an automatic restart keeps counting.
         recovery.reset()

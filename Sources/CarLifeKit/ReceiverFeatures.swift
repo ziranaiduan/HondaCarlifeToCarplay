@@ -17,6 +17,8 @@ enum CarLifeReceiverFeatures {
                   let value = entry.number(2) else { continue }
             values[key] = value
         }
-        return values.keys.sorted().map { CarLifeReceiverFeature(key: $0, value: values[$0]!) }
+        return values.keys.sorted().compactMap { key in
+            values[key].map { CarLifeReceiverFeature(key: key, value: $0) }
+        }
     }
 }

@@ -17,6 +17,19 @@ enum AccessoryIdentityStore {
         return try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKey: key)
     }
 
+    /// Preflight for the bundled identity files. Returns a human-readable problem with the
+    /// next step when any file is absent, or nil when all three are present. The public
+    /// package deliberately ships without these files, so this is the first thing a new
+    /// user hits; it must be visible on the home screen, not only in the diagnostics log.
+    static func bundledIdentityProblem() -> String? {
+        let required = [("certificate", "p7b"), ("leaf", "cer"), ("private", "x963")]
+        let missing = required
+            .filter { Bundle.main.url(forResource: $0.0, withExtension: $0.1) == nil }
+            .map { "\($0.0).\($0.1)" }
+        guard !missing.isEmpty else { return nil }
+        return "缺少本机 CarPlay 配件身份文件（\(missing.joined(separator: "、"))），公开安装包不包含这些文件，点“开始投屏”不会有画面。请按 README「本机 CarPlay 身份文件」一节自行准备，放入 App/LocalIdentity 后重新打包安装。"
+    }
+
     /// Loads an MFi identity bundled inside the app (certificate.p7b, leaf.cer, private.x963).
     /// Used so a sideloaded build works without a per-device import step.
     static func loadFromBundle() throws -> AccessoryIdentity {
@@ -170,7 +183,7 @@ enum AccessoryIdentityStore {
         var errorDescription: String? {
             switch self {
             case .documentsUnavailable: return CWL("App 的 Documents 目录不可用")
-            case .identityMissing: return CWL("Keychain 中未存储 MFi 身份")
+            case .identityMissing: return CWL("未找到 MFi 配件身份文件")
             case .invalidStagingFile(let name): return CWL("身份导入文件缺失或无效：{1}", [String(describing: name)])
             case .invalidPrivateKey: return CWL("导入的 P-256 私钥无效")
             case .invalidStoredIdentity: return CWL("已存储的 MFi 身份无效")

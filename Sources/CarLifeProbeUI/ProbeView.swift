@@ -9,6 +9,7 @@ public struct ProbeView: View {
     @State private var path: [Page] = []
     @State private var confirmClear = false
     @State private var confirmWiFiDelete = false
+    @State private var confirmSettingsWhileRunning = false
     private enum Page: Hashable { case settings, connection, navigation, steering, diagnostics, proxy }
     public init() {}
 
@@ -23,7 +24,13 @@ public struct ProbeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { path.append(.settings) } label: {
+                    Button {
+                        // Driving safety: while projection is running, settings sit behind a
+                        // parked confirmation instead of opening straight into editable forms.
+                        if model.isRunning || model.carPlay.isActive {
+                            confirmSettingsWhileRunning = true
+                        } else { path.append(.settings) }
+                    } label: {
                         Image(systemName: "gearshape.fill").frame(minWidth: 44, minHeight: 44)
                     }
                     .accessibilityLabel("设置")
@@ -53,6 +60,12 @@ public struct ProbeView: View {
             if args.contains("--preview-steering") { path = [.settings, .steering] }
             if args.contains("--preview-diagnostics") { path = [.settings, .diagnostics] }
             #endif
+        }
+        .confirmationDialog("投屏运行中", isPresented: $confirmSettingsWhileRunning, titleVisibility: .visible) {
+            Button("我已停车，继续设置") { path.append(.settings) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("请停车后操作设置。行车中请勿操作手机。")
         }
         .onChange(of: path) { _, value in model.setSettingsVisible(!value.isEmpty) }
         .onChange(of: scenePhase) { _, phase in
@@ -84,6 +97,12 @@ public struct ProbeView: View {
 
     private var settings: some View {
         Form {
+            if model.isRunning || model.carPlay.isActive {
+                Section {
+                    Label("投屏运行中，请停车后操作设置。行车中请勿操作手机。", systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline).foregroundStyle(.orange)
+                }
+            }
             Section {
                 NavigationLink(value: Page.connection) { Label("连接设置", systemImage: "cable.connector") }
                 NavigationLink(value: Page.navigation) { Label("仪表导航", systemImage: "arrow.triangle.turn.up.right.diamond") }
@@ -311,6 +330,19 @@ private struct ProjectionHome: View {
                     Label(model.selectedMode.title + " · 1280 × 720", systemImage: model.selectedMode == .wired ? "cable.connector" : "wifi")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
+                if let identityProblem = source.identityProblem {
+                    Label {
+                        Text(identityProblem).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .font(.subheadline).foregroundStyle(.orange)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityIdentifier("projection.identityProblem")
+                }
                 ZStack {
                     Color.black
                     if source.isActive {
@@ -355,6 +387,10 @@ private struct ProjectionHome: View {
                 }
                 Text(source.isActive ? source.status : "首次使用，请在右上角设置中填写当前 Wi-Fi。插入车机 USB 后，允许本 App 与车机通信。")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let failure = source.failure, !source.isActive {
+                    Text(failure).font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("projection.failure")
+                }
                 if let reason = model.status.reason, model.status.state == .failed {
                     Text(reason).font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
