@@ -113,6 +113,27 @@ python3 scripts/make_xcodeproj.py
   USB 通常更稳定。
 - 本项目不是百度 CarLife 官方客户端，也不包含百度或本田的闭源代码。
 
+## 上游同步与 CI
+
+vendored 的 CarWithin 文件清单与记录哈希在 `ThirdParty/CarWithin/UPSTREAM.json`。
+同步前先只读检查上游变化（不改任何文件）：
+
+```sh
+python3 scripts/check_upstream.py /path/to/CarWithin        # 中文分组汇总
+python3 scripts/check_upstream.py /path/to/CarWithin --json # 机器可读，含三方哈希
+```
+
+它把每个文件分为未变化、上游已更新（可直接覆盖）、仅本地修改、
+两边都改过（冲突）、已同步（记录哈希过期）、文件缺失六类；
+退出码 0 表示上游无变化，1 表示有需要处理的上游变化，2 表示用法/输入错误。
+冲突文件需人工 diff 合并，脚本不会自动覆盖。
+
+CI（`.github/workflows/swift-checks.yml`，macOS runner）只构建并测试
+`Package.swift` 的 CarLifeKit 包（`swift build` + `scripts/run_tests.sh`），
+不需要签名和 MFi 身份文件。完整 App 构建需要签名与 `App/LocalIdentity`
+身份文件，且 `Sources/LocalCarPlay`、`Sources/CarLifeProbeUI` 不在
+Package.swift 内，因此不在 CI 范围内，需本地用 Xcode 构建验证。
+
 ## 第三方与许可
 
 - 本仓库代码以 **AGPL-3.0-only** 发布，详见 `LICENSE`。

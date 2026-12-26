@@ -343,6 +343,27 @@ private struct ProjectionHome: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .accessibilityIdentifier("projection.identityProblem")
                 }
+                if let stage = source.startupStage,
+                   (source.isActive && !source.isReady) || source.failure != nil {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(source.failure == nil
+                                 ? "启动阶段：\(stage.title)"
+                                 : "启动卡在：\(stage.title)")
+                                .font(.subheadline.bold())
+                            Text(stage.hint).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } icon: {
+                        Image(systemName: source.failure == nil
+                              ? "hourglass" : "exclamationmark.triangle.fill")
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.secondary.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .accessibilityIdentifier("projection.startupStage")
+                }
                 ZStack {
                     Color.black
                     if source.isActive {

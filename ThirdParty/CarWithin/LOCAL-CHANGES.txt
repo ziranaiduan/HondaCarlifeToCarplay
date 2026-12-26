@@ -30,3 +30,53 @@ while backgrounded; receiver/CarLife output keep their separate lifecycles.
 Added tested lateral-key routing/debounce, exact-host proxy merge tools,
 public NWPath gateway enumeration and passive HU feature-table diagnostics.
 No automatic lyric scraping, synthetic song titles or vehicle navigation injection.
+
+2026-12-27 upstream sync to CarWithin main
+14f60a27bf4ddbc06f39dcd7f8b802114625cb42 (iOS 1.3.0 era). UPSTREAM.json
+upstream_sha256 refreshed for all 57 entries (10 changed upstream); stale
+source-archive/IPA hash fields dropped, ref now records the commit. Per file:
+- Copied verbatim (upstream-only changes, self-contained): Core/Localization.swift
+  (it/ja language handling), Engine/MediaSockets.swift (optional iOS 16 uptime
+  clock, default off; onClockMapped hook).
+- Engine/CarPlayInfo.swift: partial. Took the features() fix keeping the
+  authentication capability advertised when audio is off. Skipped the
+  external-map (display 111) block: it needs ReceiverConfiguration.
+  externalMapEnabled and CarPlayMediaSession.mapUUID, neither of which exists
+  here (single display, no browser output).
+- Core/AnnexB.swift: copied verbatim. Upstream is a strict superset
+  (unitRanges/unit/lengthPrefixed(ranges)/annexB(ranges), preallocated output);
+  existing units()/lengthPrefixed() API and errors unchanged.
+- Core/VideoCodec.swift: merged. Took firstByte classification APIs
+  (nalType/isRandomAccess/parameterSet), kept the local CWVideoBitReader rename
+  (CarLifeKit BitReader collision).
+- Engine/CarPlayMediaSession.swift: partial merge, Honda onUSBAudio kept. Took
+  BackgroundVideoProgress + projectedVideo (not yet wired into
+  LocalNativeReceiver; foreground keyframe requests already exist in
+  LocalCarPlaySource), tracksOpeningPicture opt-in with the broader
+  first-frame recovery guard, and StartupMilestone/onStartupMilestone
+  diagnostics (screenSetup/videoTCP; callback unset by default). Skipped the
+  altScreen/map-111 stack (setupMap, BrowserScreenRouter, Kove retry) and the
+  iOS 16 useUptimeClock plumbing: no browser/second display here, iOS 17 floor.
+- Tests/LocalCarPlayTests/ProtocolTests.swift: merged 6 upstream tests
+  (AnnexB ranges/bounds/oversize/slice/benchmark, VideoCodec firstByte). Skipped
+  the 2 WebSocketFraming tests (not vendored; browser receiver only). Kept
+  @testable import LocalCarPlayCore and the App/LocalIdentity fixture path.
+- Kept local, no upstream code taken:
+  * Engine/SameDeviceProbe.swift — Honda NowPlaying + route-guidance
+    subscriptions are core features absent upstream. Upstream's milestone /
+    didVerifyControl / didReceiveVideo state machine, Wi-Fi-handoff retry and
+    iOS 16 timeouts need ReceiverConfiguration fields (usesLocalIOS16Compatibility,
+    carLinkVehiclePort, retriesLocalSourceAfterWiFiChange) and caller rewiring;
+    Honda already retries startSession at 3/6/9 s and joins Wi-Fi before start.
+  * Engine/H264Surface.swift — Honda is ahead: held-frame cover across lock/
+    background, flush-on-next-keyframe, onFrameEnqueued, parsedUnits. Upstream's
+    only novelty is replacePictureInPictureLayer, incompatible with the local
+    layerClass-backed display and unused here.
+  * Engine/BackgroundKeepAlive.swift — Honda's queue-confined watchdog (thread-
+    safe isRunning, session-category check, health log, restart recheck) is
+    stricter than upstream's main-runloop Timer simplification.
+- New upstream core files not vendored (unreferenced by any synced file):
+  KeyframeRecovery.swift, WiFiStartup.swift, DiagnosticLogStore.swift,
+  WebSocketFraming.swift. Revisit only with a feature that needs them.
+No compile verification was possible for this sync (Linux, no Xcode); merges
+were kept additive or verbatim for that reason.

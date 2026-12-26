@@ -3,6 +3,62 @@ import Foundation
 import UIKit
 import SwiftUI
 
+/// Where a start attempt currently is, so the home screen can say which step
+/// it is stuck on instead of only showing a spinner. Updated at the existing
+/// transitions in `LocalCarPlaySource`; kept after a failure for diagnosis.
+enum CarPlayStartupStage: String {
+    case identityPreflight
+    case iap2Link
+    case authentication
+    case identification
+    case waitingControl
+    case waitingFirstFrame
+    case ready
+
+    var title: String {
+        switch self {
+        case .identityPreflight: return "检查身份文件"
+        case .iap2Link: return "建立 iAP2 链路"
+        case .authentication: return "配件认证"
+        case .identification: return "配件识别"
+        case .waitingControl: return "等待 CarPlay 控制连接"
+        case .waitingFirstFrame: return "等待首帧画面"
+        case .ready: return "画面已就绪"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .identityPreflight:
+            return "正在确认本机配件身份文件齐全；缺失时无法通过配件认证。"
+        case .iap2Link:
+            return "正在与 iOS 建立本机配件链路；长时间停在这里多为系统未弹出或未确认“连接 CarPlay 车载”。"
+        case .authentication:
+            return "iAP2 已连接，正在等待 iOS 接受配件认证；卡住通常是身份文件与证书不匹配。"
+        case .identification:
+            return "认证已通过，正在等待 iOS 接受配件识别信息。"
+        case .waitingControl:
+            return "识别已通过，正在等待系统本机 CarPlay 控制连接到达。"
+        case .waitingFirstFrame:
+            return "控制连接已建立，正在协商会话并等待第一帧真实画面。"
+        case .ready:
+            return "已收到真实画面。"
+        }
+    }
+
+    /// Maps `SameDeviceProbe` stage messages onto the coarse startup stages.
+    static func fromProbeMessage(_ message: String) -> CarPlayStartupStage? {
+        if message.contains("控制连接已建立") { return .waitingFirstFrame }
+        if message.contains("已接受配件识别") || message.contains("等待 CarPlay 可用") {
+            return .waitingControl
+        }
+        if message.contains("已接受配件认证") { return .identification }
+        if message.contains("等待配件认证") { return .authentication }
+        if message.contains("iAP2") { return .iap2Link }
+        return nil
+    }
+}
+
 /// Desktop-first acceptance: a real, decrypted CarPlay stream, not a rendered imitation.
 @MainActor
 final class LocalCarPlaySource: ObservableObject {
@@ -14,6 +70,8 @@ final class LocalCarPlaySource: ObservableObject {
     /// Set when the bundled MFi identity files are absent, so the home screen can explain
     /// the problem and the next step before the user ever taps start.
     @Published private(set) var identityProblem: String?
+    /// Current (or, after a failure, last reached) startup stage for the home-screen hint.
+    @Published private(set) var startupStage: CarPlayStartupStage?
     let surface = H264Surface()
     let bridge = CarPlayVideoBridge()
     let audioBridge = CarLifeUSBAudioBridge()
@@ -62,6 +120,7 @@ final class LocalCarPlaySource: ObservableObject {
     }
     func start(ssid: String, password: String, channel: UInt8, backgroundEnabled: Bool = true) {
         guard !isActive else { return }
+        startupStage = .identityPreflight
         // Preflight: without the identity files the accessory handshake can never succeed.
         // Fail here with the reason on screen instead of silently into the diagnostics log.
         identityProblem = AccessoryIdentityStore.bundledIdentityProblem()
@@ -78,6 +137,7 @@ final class LocalCarPlaySource: ObservableObject {
     /// budget alone: routing a restart through `stop()` would clear it, so the storm cap that
     /// the 0.6.0 log needed would never apply.
     private func startNow(ssid: String, password: String, channel: UInt8, backgroundEnabled: Bool) {
+        startupStage = .identityPreflight
         do {
             guard let address = ReceiverConfiguration.wifiIPv4Address() else { throw SourceStartError.wifiUnavailable }
             var config = ReceiverConfiguration(address: address, ssid: ssid, password: password, deviceID: ReceiverConfiguration.persistentDeviceID())
@@ -108,6 +168,7 @@ final class LocalCarPlaySource: ObservableObject {
             self.address = address
             if backgroundEnabled { backgroundIsRunning = keepAlive.start() }
             isActive = true; isReady = false; frames = 0; failure = nil
+            startupStage = .iap2Link
             status = "正在建立本机 CarPlay；系统弹出“连接 CarPlay 车载”时请点连接。"
             previewGate.reset()
             let gate = previewGate, bridge = bridge
@@ -119,11 +180,14 @@ final class LocalCarPlaySource: ObservableObject {
             receiver.onListening = { [weak self] port in
                 guard let self, self.run == epoch, self.isActive else { return }
                 var listening = config; listening.port = port
+                self.startupStage = .iap2Link
                 self.onLog?("carplay_accessory_probe_start port=\(port)")
                 self.probe.start(configuration: listening, identity: identity)
             }
             receiver.onControlConnected = { [weak self] in
-                guard let self, self.run == epoch else { return }; self.probe.didConnectControl()
+                guard let self, self.run == epoch else { return }
+                self.startupStage = .waitingFirstFrame
+                self.probe.didConnectControl()
             }
             receiver.onVideo = { [weak self] data, codec in
                 guard let units = try? AnnexB.units(in: data) else { return }
@@ -151,7 +215,11 @@ final class LocalCarPlaySource: ObservableObject {
                 self.onRouteChanged?(state)
             }
             probe.onStage = { [weak self] stage in
-                guard let self, self.run == epoch, !self.isReady else { return }; self.status = stage
+                guard let self, self.run == epoch, !self.isReady else { return }
+                self.status = stage
+                if let mapped = CarPlayStartupStage.fromProbeMessage(stage) {
+                    self.startupStage = mapped
+                }
             }
             probe.onFinished = { [weak self] message in
                 guard let self, self.run == epoch else { return }
@@ -230,6 +298,7 @@ final class LocalCarPlaySource: ObservableObject {
         guard run == epoch, isActive, !isReady else { return }
         if surface.isReadyForPictureInPicture {
             readinessPolling = false; isReady = true; failure = nil; recovery.reset()
+            startupStage = .ready
             status = "本机 CarPlay 显示层已就绪。请确认下方桌面和触控，再连接车机。"
             onLog?("carplay_first_real_video display_ready=1 codec=h264 frames=\(totalFrames)")
             onReadyChanged?(true)
@@ -244,6 +313,7 @@ final class LocalCarPlaySource: ObservableObject {
                   UIApplication.shared.applicationState != .active,
                   (try? CarLifeNal.parameterSets(fromAvcC: avcC)) != nil else { return }
             readinessPolling = false; isReady = true; isRecovering = false; failure = nil; recovery.reset()
+            startupStage = .ready
             status = "已收到真实关键帧，后台车机转发已就绪；手机预览保持暂停。"
             onLog?("carplay_first_real_video forwarding_ready=1 display_ready=0 source=validated_h264_idr background=true")
             onReadyChanged?(true)
@@ -257,6 +327,8 @@ final class LocalCarPlaySource: ObservableObject {
     func stop(notify: Bool = true) {
         restartScheduled = false; isRecovering = false; recovery.reset()
         teardownRun()
+        // A user stop clears the hint; `fail()` deliberately keeps the last stage.
+        startupStage = nil
         if notify { onReadyChanged?(false); onStopped?(); onLog?("carplay_source_stopped") }
     }
     /// Closes every socket and resets the per-run state without touching the restart budget or

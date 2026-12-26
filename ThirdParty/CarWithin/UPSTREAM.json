@@ -1,9 +1,6 @@
 {
   "repository": "https://github.com/xmz28/CarWithin",
-  "ref": "main snapshot downloaded 2026-12-04",
-  "source_archive_sha256": "dd29a23a5a816e35dbfcab74dc79812a00ffd8d467406854b3605b8ffdd1c3e4",
-  "ipa_tag": "v1.0.10",
-  "ipa_sha256": "6c8965500f42f71f355fc4d790f7b5bb9443898c1ed4b08b493de42064e40bf7",
+  "ref": "main 14f60a27bf4ddbc06f39dcd7f8b802114625cb42 (synced 2026-12-27)",
   "files": [
     {
       "upstream": "Sources/TDSCarKitCore/AccessoryIdentity.swift",
@@ -28,7 +25,7 @@
     {
       "upstream": "Sources/TDSCarKitCore/AnnexB.swift",
       "local": "Sources/LocalCarPlay/Core/AnnexB.swift",
-      "upstream_sha256": "26539a8ab06813b337444325cff8160e3543d1734dcc8d53893c0fe0c4af0b10"
+      "upstream_sha256": "0224b0b0b8a6717c7224fe05e7eee3310587c774b81469d067f164ce9c1503d1"
     },
     {
       "upstream": "Sources/TDSCarKitCore/AudioStream.swift",
@@ -68,12 +65,12 @@
     {
       "upstream": "Sources/TDSCarKitCore/VideoCodec.swift",
       "local": "Sources/LocalCarPlay/Core/VideoCodec.swift",
-      "upstream_sha256": "a0ac811eb6eed583a260401f36a34059b946ba9382f121bf4e02e6cd902f15c0"
+      "upstream_sha256": "84fbd065225f7efeefc47ea18ca68242969f6e78e719e0cda887eec80dbb1989"
     },
     {
       "upstream": "Sources/TDSCarKitCore/Localization.swift",
       "local": "Sources/LocalCarPlay/Core/Localization.swift",
-      "upstream_sha256": "445f852fa1335c818ac5b10fc7064fd3b273e63067df1abfc6635f0527fafb42"
+      "upstream_sha256": "0a561d1d8d8b8c10aafece6c0509e247e864564e5223f847ee60a7ad6c0cbf77"
     },
     {
       "upstream": "Sources/TDSCarKitCore/Vendor/BigInt/Addition.swift",
@@ -198,17 +195,17 @@
     {
       "upstream": "App/SameDeviceProbe.swift",
       "local": "Sources/LocalCarPlay/Engine/SameDeviceProbe.swift",
-      "upstream_sha256": "7c506e0d5009620ad299749479448c5e52236e1b276701329a1ea18363e0ba1b"
+      "upstream_sha256": "4b1cd62c92177bca066e92fe600bb2cde7fc56234787340173082662fc59d663"
     },
     {
       "upstream": "App/CarPlayMediaSession.swift",
       "local": "Sources/LocalCarPlay/Engine/CarPlayMediaSession.swift",
-      "upstream_sha256": "b32681fdb62b736dc6adb2b830d0a61bd7e803d25332d45bb4fb38ff59da6b82"
+      "upstream_sha256": "855c2e788e7e5b2b7d18475f57a0037345de5c30024ada1a1e867f4ec5dffefa"
     },
     {
       "upstream": "App/MediaSockets.swift",
       "local": "Sources/LocalCarPlay/Engine/MediaSockets.swift",
-      "upstream_sha256": "1897c5a07ed1104a677808a2d73e70b1375f27f928e89d3f6b9651ca8119b7f7"
+      "upstream_sha256": "16e000ef6b017b838734c24d41ee172cc25d39adf28fb65402504258e84cfbc3"
     },
     {
       "upstream": "App/CarPlayAudio.swift",
@@ -218,7 +215,7 @@
     {
       "upstream": "App/CarPlayInfo.swift",
       "local": "Sources/LocalCarPlay/Engine/CarPlayInfo.swift",
-      "upstream_sha256": "cb4af3702277655000abd4a323bca14da7550ebaa7373636bfc4e55b41b1962e"
+      "upstream_sha256": "e77af25197e30fd640fec712428961b2db6e7761a2ce3d79efc97b640665ba18"
     },
     {
       "upstream": "App/CarPlayControls.swift",
@@ -228,7 +225,7 @@
     {
       "upstream": "App/H264Surface.swift",
       "local": "Sources/LocalCarPlay/Engine/H264Surface.swift",
-      "upstream_sha256": "5f027b90657388bb03264c3eb1c0f168ca985d189c90579e4ed89dee9c8d8a7f"
+      "upstream_sha256": "e9abdda5f3ce09621c802468b1383f0fabb98ac680597f82ee1419630de99c59"
     },
     {
       "upstream": "App/TailingH264Decoder.swift",
@@ -273,7 +270,7 @@
     {
       "upstream": "Tests/TDSCarKitCoreTests/ProtocolTests.swift",
       "local": "Tests/LocalCarPlayTests/ProtocolTests.swift",
-      "upstream_sha256": "c4cb7b2700faa8fb1e0d3e67f99500f016cf35056197859703a6aba850a11054"
+      "upstream_sha256": "c4cffd35d0d3a0b5ebc12cc7e3913fed92c32e59f239d993e4c2680a5a731fa9"
     },
     {
       "upstream": "Tests/TDSCarKitCoreTests/ScreenStreamTests.swift",
@@ -288,7 +285,7 @@
     {
       "upstream": "App/BackgroundKeepAlive.swift",
       "local": "Sources/LocalCarPlay/Engine/BackgroundKeepAlive.swift",
-      "upstream_sha256": "e8ecc6998651bc6d82b466bc9efbbf45bcbc0aef44ada64bf17c08c3e958f71d"
+      "upstream_sha256": "65d9f8093b018ff53e70b7a9b61b80ab4d0425bde50cfbcadc0d8976d7f0bfdf"
     }
   ]
 }

@@ -4,7 +4,46 @@ import Foundation
 import CryptoKit
 import AVFoundation
 
+/// Runs on the receiver queue. Only count the stream actually passed to external outputs.
+/// A static map may legitimately be quiet. Bound requests and never restart the session here.
+struct BackgroundVideoProgress {
+    private(set) var lastFrame: TimeInterval?
+    private(set) var map = false
+    private(set) var attempts = 0
+    private var nextCheck: TimeInterval = .infinity
+    private var awaitingFrame = false
+
+    mutating func begin(now: TimeInterval) {
+        attempts = 0
+        nextCheck = now + 5
+        awaitingFrame = false
+    }
+
+    mutating func end() {
+        nextCheck = .infinity
+        awaitingFrame = false
+    }
+
+    mutating func received(map: Bool, now: TimeInterval) -> Bool {
+        let resumed = awaitingFrame && self.map == map
+        self.map = map
+        lastFrame = now
+        awaitingFrame = false
+        return resumed
+    }
+
+    mutating func needsKeyFrame(map: Bool, now: TimeInterval) -> Bool {
+        guard attempts < 3, now >= nextCheck, let lastFrame, now - lastFrame >= 5,
+              self.map == map else { return false }
+        attempts += 1
+        nextCheck = now + (attempts == 1 ? 10 : 20)
+        awaitingFrame = true
+        return true
+    }
+}
+
 final class CarPlayMediaSession {
+    var projectedVideo = BackgroundVideoProgress()
     /// Shared by media instances on one pair-verified RTSP connection, including full TEARDOWN.
     final class VerifiedMediaStreams {
         enum Refusal: Error { case reusedID, exhausted }
@@ -24,6 +63,7 @@ final class CarPlayMediaSession {
     }
     private let queue: DispatchQueue
     private let verifiedStreams: VerifiedMediaStreams?
+    private let tracksOpeningPicture: Bool
     private let secret: SymmetricKey
     private let peerAddress: String
     private var eventListener: MediaTCPListener?
@@ -44,6 +84,11 @@ final class CarPlayMediaSession {
     private var videoBytes = 0
     private(set) var videoSourceID: UUID?
     private(set) var videoSourceActive = false
+    // Diagnostic milestones only. A TCP connection never implies Pair-Verify succeeded.
+    enum StartupMilestone: Int {
+        case controlTCP, record, screenSetup, videoTCP
+    }
+    var onStartupMilestone: ((StartupMilestone) -> Void)?
     var onLog: ((String) -> Void)?
     var onBrowserAudio: ((Int, AVAudioPCMBuffer, UInt64) -> Void)?
     var onUSBAudio: ((CarPlayPCMDescriptor, AVAudioPCMBuffer, UInt64) -> Void)?
@@ -58,10 +103,11 @@ final class CarPlayMediaSession {
     /// Consumers opt in; existing output transports keep their current stop policies.
     var onVideoSourceState: ((UUID, Bool) -> Void)?
     init(queue: DispatchQueue, secret: SymmetricKey, peerAddress: String, audioEnabled: Bool, hevc: Bool,
-         verifiedStreams: VerifiedMediaStreams? = nil) {
+         verifiedStreams: VerifiedMediaStreams? = nil, tracksOpeningPicture: Bool = false) {
         self.queue = queue; self.secret = secret; self.peerAddress = peerAddress
         self.audioEnabled = audioEnabled; self.hevc = hevc
         self.verifiedStreams = verifiedStreams
+        self.tracksOpeningPicture = verifiedStreams != nil || tracksOpeningPicture
     }
     func setup(_ data: Data) throws -> Data {
         guard let values = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
@@ -108,6 +154,7 @@ final class CarPlayMediaSession {
                 }
                 guard eventListener != nil else { throw ProtocolError.malformed(CWL("初始 SETUP 前请求了屏幕流")) }
                 replies.append(["type": 110, "dataPort": try setupScreen(connectionID.uint64Value)])
+                onStartupMilestone?(.screenSetup)
             }
             response["streams"] = replies
         } else {
@@ -151,7 +198,7 @@ final class CarPlayMediaSession {
 
     private func setupLegacyScreen(_ id: UInt64) throws -> UInt16 {
         video?.stop(); video = nil; videoListener?.stop()
-        screen = ScreenStream(secret: secret, connectionID: id, tracksOpeningPicture: false)
+        screen = ScreenStream(secret: secret, connectionID: id, tracksOpeningPicture: tracksOpeningPicture)
         videoPackets = 0
         videoBytes = 0
         let listener = try MediaTCPListener(queue: queue, peerAddress: peerAddress); videoListener = listener
@@ -160,6 +207,7 @@ final class CarPlayMediaSession {
             self.videoBytes = 0
             self.videoPackets = 0
             self.video = connection; self.onLog?(CWL("视频 TCP 通道已连接"))
+            self.onStartupMilestone?(.videoTCP)
             connection.onBytes = { [weak self] bytes in
                 guard let self, let screen = self.screen else { return }
                 self.videoBytes += bytes.count
@@ -187,6 +235,7 @@ final class CarPlayMediaSession {
         connection.reportsTerminalState = true
         videoBytes = 0; videoPackets = 0
         onLog?(CWL("视频 TCP 通道已连接"))
+        onStartupMilestone?(.videoTCP)
         videoSourceActive = true
         onVideoSourceState?(sourceID, true)
         connection.onBytes = { [weak self, weak connection] bytes in
@@ -224,7 +273,8 @@ final class CarPlayMediaSession {
 
     private func recoverFirstVideoUnit(on connection: MediaTCPConnection, event: MediaTCPConnection, attempt: Int) {
         queue.asyncAfter(deadline: .now() + (attempt == 1 ? 2 : 3)) { [weak self, weak connection, weak event] in
-            guard let self, let connection, let event, self.video === connection, self.event === event, (self.verifiedStreams == nil ? self.videoPackets == 0 : self.screen?.hasOpeningPicture == false) else { return }
+            guard let self, let connection, let event, self.video === connection, self.event === event else { return }
+            guard self.videoPackets == 0 || (self.tracksOpeningPicture && self.screen?.hasOpeningPicture == false) else { return }
             let sent = self.requestKeyFrame()
             self.onLog?(CWL("等待首帧：视频 TCP 已读 {1} 字节，第 {2} 次关键帧请求{3}", [String(describing: self.videoBytes), String(describing: attempt), String(describing: sent ? CWL("已发送") : CWL("未发送"))]))
             if attempt < 2 { self.recoverFirstVideoUnit(on: connection, event: event, attempt: attempt + 1) }
